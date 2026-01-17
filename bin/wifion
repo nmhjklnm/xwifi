@@ -1,0 +1,66 @@
+#!/bin/bash
+# WiFi Auto-Connect Script
+
+WIFI_CONFIG_FILE="$HOME/.wifi_credentials"
+
+# Load saved credentials
+if [[ -f "$WIFI_CONFIG_FILE" ]]; then
+    source "$WIFI_CONFIG_FILE"
+fi
+
+echo "Turning on WiFi and searching..."
+
+# Turn on WiFi
+sudo nmcli radio wifi on
+
+# Wait a moment for WiFi to initialize
+sleep 2
+
+# Scan for available networks
+echo "Scanning for WiFi networks..."
+nmcli dev wifi rescan 2>/dev/null
+sleep 2
+
+# Get list of available SSIDs
+available_ssids=$(nmcli -t -f SSID dev wifi list | sort -u)
+
+# Try to connect to saved WiFi networks
+connected=false
+
+if [[ ${#WIFI_SSID[@]} -gt 0 ]]; then
+    echo "Trying to connect to saved WiFi..."
+    
+    for name in "${!WIFI_SSID[@]}"; do
+        ssid="${WIFI_SSID[$name]}"
+        
+        # Check if this SSID is available
+        if echo "$available_ssids" | grep -q "^${ssid}$"; then
+            echo "  Found: $name ($ssid)"
+            
+            # Try to connect
+            if wifi connect "$name" &>/dev/null; then
+                echo "Connected to '$name' ($ssid)"
+                connected=true
+                break
+            else
+                echo "  Failed, trying next..."
+            fi
+        fi
+    done
+    
+    if ! $connected; then
+        echo "Could not connect to any saved WiFi"
+        echo ""
+        echo "Available WiFi nearby:"
+        nmcli dev wifi list
+        echo ""
+        echo "Tip: Use 'wifi login <name> <password>' to save WiFi"
+    fi
+else
+    echo "No saved WiFi"
+    echo ""
+    echo "Available WiFi nearby:"
+    nmcli dev wifi list
+    echo ""
+    echo "Tip: Use 'wifi login <name> <password>' to save WiFi"
+fi

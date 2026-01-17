@@ -1,0 +1,96 @@
+================================================================================
+                        WiFi Tool - Quick Guide
+================================================================================
+
+WHAT YOU HAVE:
+
+  * wifi      - Main WiFi tool
+  * wifion    - Turn on WiFi and auto-connect
+  * wifioff   - Turn off WiFi
+
+================================================================================
+
+QUICK START:
+
+  1. Save your WiFi:
+     $ wifi login home-wifi mypassword123
+
+  2. Connect to WiFi:
+     $ wifi connect home-wifi
+
+  3. Or use auto-connect:
+     $ wifion
+
+================================================================================
+
+ALL COMMANDS:
+
+  wifi login <name> <password>
+      Save WiFi password
+      Example: wifi login home-wifi mypassword123
+
+  wifi login -u <name> <username> <password>
+      Save WiFi with username (for school/company)
+      Example: wifi login -u school-wifi student123 mypassword
+
+  wifi connect <name>
+      Connect to saved WiFi
+      Example: wifi connect home-wifi
+
+  wifi list
+      Show all saved WiFi
+
+  wifi scan
+      Find WiFi networks nearby
+
+  wifi status
+      Show current WiFi connection
+
+  wifion
+      Turn on WiFi and auto-connect to saved networks
+
+  wifioff
+      Turn off WiFi
+
+  wifi --help
+      Show help
+
+================================================================================
+
+YOUR SAVED WIFI:
+
+  Run: wifi list
+
+  Current saved:
+  - zgc-dorm (school network, needs username)
+  - redian (regular WiFi)
+
+================================================================================
+
+TIPS:
+
+  * WiFi name is your choice, use simple names like "home" or "school"
+  * login command will replace old WiFi if same name exists
+  * wifion will try all saved WiFi and connect to first available
+  * All settings saved in: ~/.wifi_credentials
+
+================================================================================
+
+EXAMPLES:
+
+  # Daily use
+  $ wifion                    # Turn on and auto-connect
+  $ wifi status               # Check connection
+  $ wifioff                   # Turn off WiFi
+
+  # Add new WiFi
+  $ wifi login cafe-wifi password123
+  $ wifi connect cafe-wifi
+
+  # See what's saved
+  $ wifi list
+
+  # Find nearby WiFi
+  $ wifi scan
+
+================================================================================

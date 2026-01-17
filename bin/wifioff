@@ -1,0 +1,14 @@
+#!/bin/bash
+# WiFi Off Script
+
+echo "Turning off WiFi..."
+
+# Turn off WiFi
+sudo nmcli radio wifi off
+
+if [[ $? -eq 0 ]]; then
+    echo "WiFi is off"
+else
+    echo "Failed to turn off WiFi"
+    exit 1
+fi

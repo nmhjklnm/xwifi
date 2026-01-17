@@ -1,0 +1,12 @@
+.DS_Store
+
+# local credentials (do NOT commit)
+.wifi_credentials
+.wifi_config
+
+# editor
+.vscode/
+.idea/
+
+# misc
+*.log

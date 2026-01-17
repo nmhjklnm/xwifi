@@ -1,0 +1,333 @@
+#!/bin/bash
+# WiFi Management Script
+
+WIFI_CONFIG_FILE="$HOME/.wifi_credentials"
+
+# Declare arrays
+declare -A WIFI_SSID WIFI_USER WIFI_PASS WIFI_TYPE
+
+get_wifi_device() {
+    nmcli -t -f DEVICE,TYPE dev status 2>/dev/null | awk -F: '$2=="wifi"{print $1; exit}'
+}
+
+# Load saved credentials
+load_credentials() {
+    if [[ -f "$WIFI_CONFIG_FILE" ]]; then
+        source "$WIFI_CONFIG_FILE"
+    fi
+}
+
+# Load credentials at start
+load_credentials
+
+# Save credentials to config file
+save_credentials() {
+    local name="$1"
+    local ssid="$2"
+    local username="$3"
+    local password="$4"
+    local type="$5"
+    
+    # Create or update the config file
+    if [[ ! -f "$WIFI_CONFIG_FILE" ]]; then
+        echo "declare -A WIFI_SSID WIFI_USER WIFI_PASS WIFI_TYPE" > "$WIFI_CONFIG_FILE"
+        echo "" >> "$WIFI_CONFIG_FILE"
+    fi
+    
+    # Remove old entry if exists
+    sed -i "/WIFI_SSID\[$name\]/d" "$WIFI_CONFIG_FILE"
+    sed -i "/WIFI_USER\[$name\]/d" "$WIFI_CONFIG_FILE"
+    sed -i "/WIFI_PASS\[$name\]/d" "$WIFI_CONFIG_FILE"
+    sed -i "/WIFI_TYPE\[$name\]/d" "$WIFI_CONFIG_FILE"
+    
+    # Add new entry
+    echo "WIFI_SSID[$name]=\"$ssid\"" >> "$WIFI_CONFIG_FILE"
+    if [[ -n "$username" ]]; then
+        echo "WIFI_USER[$name]=\"$username\"" >> "$WIFI_CONFIG_FILE"
+    fi
+    echo "WIFI_PASS[$name]=\"$password\"" >> "$WIFI_CONFIG_FILE"
+    echo "WIFI_TYPE[$name]=\"$type\"" >> "$WIFI_CONFIG_FILE"
+    echo "" >> "$WIFI_CONFIG_FILE"
+}
+
+# Show help
+show_help() {
+    cat << 'EOF'
+================================================================================
+                            WiFi Tool
+================================================================================
+
+COMMANDS:
+
+  wifi login <wifiname> <password> [alias]
+      Save WiFi password (for home, coffee shop, etc.)
+      If alias is not provided, wifiname will be used as alias
+      
+  wifi login -u <wifiname> <username> <password> [alias]
+      Save WiFi with username (for school, company network)
+      If alias is not provided, wifiname will be used as alias
+      
+  wifi connect <name>
+      Connect to saved WiFi
+      
+  wifi del <name>
+      Delete saved WiFi
+      
+  wifi list
+      Show all saved WiFi
+      
+  wifi scan
+      Find WiFi networks nearby
+      
+  wifi status
+      Show current WiFi connection
+      
+  wifi -h, --help
+      Show this help
+
+================================================================================
+
+EXAMPLES:
+
+  # Save home WiFi
+  wifi login MyHomeWiFi-5G mypassword123
+  
+  # Save home WiFi with alias
+  wifi login MyHomeWiFi-5G mypassword123 home
+  
+  # Save school WiFi
+  wifi login -u BJZGCA-Office student123 mypassword
+  
+  # Save school WiFi with alias
+  wifi login -u BJZGCA-Office student123 mypassword school
+  
+  # Connect to WiFi
+  wifi connect home-wifi
+  
+  # See all saved WiFi
+  wifi list
+  
+  # Delete saved WiFi
+  wifi del school
+
+================================================================================
+
+NOTES:
+
+  * login will replace old WiFi if same name exists
+  * WiFi name is your choice, can be anything
+  * Use 'wifion' to turn on WiFi and auto-connect
+  * Use 'wifioff' to turn off WiFi
+
+================================================================================
+EOF
+}
+
+# Login (save credentials)
+wifi_login() {
+    local use_username=false
+    local name ssid username password
+    
+    if [[ "$1" == "-u" ]]; then
+        use_username=true
+        shift
+    fi
+    
+    if $use_username; then
+        if [[ $# -lt 3 ]]; then
+            echo "Error: Need <wifiname> <username> <password>"
+            echo "Usage: wifi login -u <wifiname> <username> <password> [alias]"
+            return 1
+        fi
+        ssid="$1"
+        username="$2"
+        password="$3"
+        name="${4:-$ssid}"
+        
+        save_credentials "$name" "$ssid" "$username" "$password" "enterprise"
+        echo "Saved '$name' (SSID: $ssid)"
+    else
+        if [[ $# -lt 2 ]]; then
+            echo "Error: Need <wifiname> <password>"
+            echo "Usage: wifi login <wifiname> <password> [alias]"
+            return 1
+        fi
+        ssid="$1"
+        password="$2"
+        name="${3:-$ssid}"
+        
+        save_credentials "$name" "$ssid" "" "$password" "psk"
+        echo "Saved '$name' (SSID: $ssid)"
+    fi
+}
+
+# Connect to saved WiFi
+wifi_connect() {
+    load_credentials
+    
+    local name="$1"
+    local wifi_device
+    
+    if [[ -z "$name" ]]; then
+        echo "Error: Need WiFi name"
+        echo "Usage: wifi connect <name>"
+        echo "Use 'wifi list' to see saved WiFi"
+        return 1
+    fi
+    
+    if [[ -z "${WIFI_SSID[$name]}" ]]; then
+        echo "Error: WiFi '$name' not found"
+        echo "Use 'wifi list' to see saved WiFi"
+        echo "Use 'wifi login' to add new WiFi"
+        return 1
+    fi
+    
+    echo "Connecting to '$name' (${WIFI_SSID[$name]})..."
+
+    wifi_device="$(get_wifi_device)"
+    if [[ -z "$wifi_device" ]]; then
+        echo "Error: No WiFi device found"
+        echo "Tip: Ensure NetworkManager is running and your WiFi adapter is recognized"
+        return 1
+    fi
+    
+    # Delete existing connection if it exists
+    sudo nmcli con delete "$name" 2>/dev/null
+    
+    if [[ "${WIFI_TYPE[$name]}" == "enterprise" ]]; then
+        sudo nmcli con add type wifi con-name "$name" ifname "$wifi_device" ssid "${WIFI_SSID[$name]}" \
+            wifi-sec.key-mgmt wpa-eap \
+            802-1x.eap peap \
+            802-1x.identity "${WIFI_USER[$name]}" \
+            802-1x.password "${WIFI_PASS[$name]}" \
+            802-1x.phase2-auth mschapv2
+    else
+        sudo nmcli con add type wifi con-name "$name" ifname "$wifi_device" ssid "${WIFI_SSID[$name]}" \
+            wifi-sec.key-mgmt wpa-psk \
+            wifi-sec.psk "${WIFI_PASS[$name]}"
+    fi
+    
+    sudo nmcli con up "$name"
+    
+    if [[ $? -eq 0 ]]; then
+        echo "Connected to '$name'"
+    else
+        echo "Connection failed"
+        return 1
+    fi
+}
+
+# List saved WiFi
+wifi_list() {
+    if [[ ! -f "$WIFI_CONFIG_FILE" ]]; then
+        echo "No saved WiFi"
+        echo "Use 'wifi login' to add WiFi"
+        return
+    fi
+    
+    # Count non-empty WIFI_SSID lines
+    local count=$(grep "^WIFI_SSID\[" "$WIFI_CONFIG_FILE" | wc -l)
+    
+    if [[ $count -eq 0 ]]; then
+        echo "No saved WiFi"
+        echo "Use 'wifi login' to add WiFi"
+        return
+    fi
+    
+    echo "Saved WiFi:"
+    echo "----------------------------------------"
+    
+    # Parse the config file directly
+    while IFS= read -r line; do
+        if [[ $line =~ ^WIFI_SSID\[([^\]]+)\]=\"([^\"]+)\" ]]; then
+            local name="${BASH_REMATCH[1]}"
+            local ssid="${BASH_REMATCH[2]}"
+            
+            # Get type for this name
+            local type=$(grep "^WIFI_TYPE\[$name\]" "$WIFI_CONFIG_FILE" | sed 's/.*="\(.*\)"/\1/')
+            local type_label="regular"
+            [[ "$type" == "enterprise" ]] && type_label="enterprise"
+            
+            echo "  $name - $ssid [$type_label]"
+        fi
+    done < "$WIFI_CONFIG_FILE"
+}
+
+# Scan nearby WiFi
+wifi_scan() {
+    echo "Scanning for WiFi networks..."
+    nmcli dev wifi list
+}
+
+# Show WiFi status
+wifi_status() {
+    echo "WiFi status:"
+    nmcli dev status | grep wifi
+    echo ""
+    echo "Current connection:"
+    nmcli con show --active | grep wifi
+}
+
+# Delete saved WiFi
+wifi_del() {
+    local name="$1"
+    
+    if [[ -z "$name" ]]; then
+        echo "Error: Need WiFi name to delete"
+        echo "Usage: wifi del <name>"
+        return 1
+    fi
+    
+    if ! grep -q "WIFI_SSID\[$name\]" "$WIFI_CONFIG_FILE" 2>/dev/null; then
+        echo "Error: WiFi '$name' not found"
+        echo "Use 'wifi list' to see saved WiFi"
+        return 1
+    fi
+    
+    # Remove entries from config file
+    sed -i "/WIFI_SSID\[$name\]/d" "$WIFI_CONFIG_FILE"
+    sed -i "/WIFI_USER\[$name\]/d" "$WIFI_CONFIG_FILE"
+    sed -i "/WIFI_PASS\[$name\]/d" "$WIFI_CONFIG_FILE"
+    sed -i "/WIFI_TYPE\[$name\]/d" "$WIFI_CONFIG_FILE"
+    
+    # Also delete nmcli connection if exists
+    sudo nmcli con delete "$name" 2>/dev/null
+    
+    echo "Deleted '$name'"
+}
+
+# Main command handler
+case "$1" in
+    login)
+        shift
+        wifi_login "$@"
+        ;;
+    connect)
+        shift
+        wifi_connect "$@"
+        ;;
+    list)
+        wifi_list
+        ;;
+    del|delete|rm)
+        shift
+        wifi_del "$@"
+        ;;
+    scan)
+        wifi_scan
+        ;;
+    status)
+        wifi_status
+        ;;
+    -h|--help|help)
+        show_help
+        ;;
+    "")
+        show_help
+        ;;
+    *)
+        echo "Unknown command: $1"
+        echo "Use 'wifi --help' for help"
+        exit 1
+        ;;
+esac
